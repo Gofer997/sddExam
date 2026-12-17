@@ -16,3 +16,54 @@ test('Расписание и зал',()=>{
 test('Тарифы на границах рядов',()=>{
   expect(total([1,21,31,61,71])).toBe(11000)
 })
+
+import {reserve,change,occupied,toggle,type Booking} from '../src/domain'
+const book=(selection=[1],at=now,list:Booking[]=[])=>reserve(session,selection,'Ира','1234567',list,at)
+const first=book() as Booking
+const busy=(b:Booking,at=now)=>occupied(session,[b],at).has(1)
+test('Размер группы',()=>{
+  expect(typeof book([])).toBe('string')
+  expect(typeof first).toBe('object')
+  const six=[1,2,4,5,6,7]
+  expect(typeof book(six)).toBe('object')
+  expect(toggle(six,8,new Set())).toEqual(six)
+  expect(typeof book([...six,8])).toBe('string')
+  expect(typeof book([1,1])).toBe('string')
+})
+test('Последняя четверть часа',()=>{
+  expect(typeof book([1],session.start-900000)).toBe('object')
+  expect(typeof book([1],session.start-899000)).toBe('string')
+})
+test('Оплата на границе срока',()=>{
+  const paid=change(first,'pay',now+899000)
+  expect(paid.status).toBe('Оплачена')
+  expect(busy(paid,first.deadline)).toBe(true)
+  const expired=change(first,'pay',first.deadline)
+  expect(expired.status).toBe('Истекла')
+  expect(busy(first,first.deadline)).toBe(false)
+  expect(change(expired,'cancel',first.deadline)).toBe(expired)
+})
+test('Час до показа',()=>{
+  const paid=change(first,'pay',now)
+  expect(busy(change(paid,'cancel',session.start-3600000))).toBe(false)
+  expect(change(paid,'cancel',session.start-3599000)).toBe(paid)
+  expect(change(paid,'pay',now)).toBe(paid)
+})
+test('Две брони на сеанс',()=>{
+  expect(typeof book([1],now,[first])).toBe('string')
+  expect(typeof book([2],now,[first])).toBe('object')
+  expect(typeof book([3])).toBe('string')
+  expect(toggle([],3,occupied(session,[],now))).toEqual([])
+  expect(occupied(schedule(now)[1],[first],now).has(1)).toBe(false)
+})
+test('Отмена перед показом',()=>{
+  const late=book([1],session.start-900000) as Booking
+  const at=session.start-60000
+  const cancelled=change(late,'cancel',at)
+  expect(change(cancelled,'pay',at).status).toBe('Отменена')
+  expect(busy(cancelled,at)).toBe(false)
+})
+test('Проверка контактов',()=>{
+  for(const [name,phone] of [[' ','1234567'],['Ира','123456'],['Ира','1234567890123456']])
+    expect(typeof reserve(session,[1],name,phone,[],now)).toBe('string')
+})
