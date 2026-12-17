@@ -56,3 +56,16 @@ nav{height:68px;gap:14px;font-size:14px}.brand{font-size:29px;gap:4px}.brand svg
 section,form,article{padding:14px}.grid{gap:3px;margin-left:13px}.grid button{font-size:11px}.grid small{right:calc(100% + 5px)}
 .legend{font-size:12px;gap:6px}.legend span:before{width:9px;height:9px}
 }
+
+.grid button:nth-child(n+71):nth-child(odd){border-radius:12px 0 0 8px;margin-right:-3px;aspect-ratio:auto}
+.grid button:nth-child(n+71):nth-child(even){border-radius:0 12px 8px 0;margin-left:-2px}
+.discount{background:#ffede3;color:#97340e;border-radius:12px;padding:10px 14px;font-size:14px}
+.ticket{padding:12px 0;border-bottom:1px solid #eae9e2}
+.ticket div{display:flex;justify-content:space-between;gap:4px}
+.ticket label{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;margin:10px 0 0}
+.ticket input{width:18px;height:18px;margin:0;accent-color:#d23b12}
+[role=alert]{color:#a22b0a}
+@media(max-width:740px){
+  .grid button:nth-child(n+71):nth-child(odd){margin-right:-1px}
+  .grid button:nth-child(n+71):nth-child(even){margin-left:-1px}
+}

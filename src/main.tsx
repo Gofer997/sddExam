@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Aperture, ArrowUpRight, ArrowLeft, Ticket, Clock3} from 'lucide-react'
-import {schedule,occupied,open,seats,row,number,total,toggle,reserve,change,type Session,type Booking} from './domain'
+import {schedule,occupied,open,seats,row,number,total,toggle,reserve,studentAllowed,limit,change,type Session,type Booking} from './domain'
 import {Poster} from './Poster'
 import './style.css'
 
@@ -33,31 +33,47 @@ function Program({shows,now}:{shows:Session[],now:number}){
 }
 function Hall({session:s,list,now,save}:{session:Session,list:Booking[],now:number,save:(b:Booking)=>void}){
   const [selection,set]=useState<number[]>([])
+  const [students,setStudents]=useState<number[]>([])
   const [error,fail]=useState('')
   const busy=occupied(s,list,now)
   const available=open(s,now)
+  function select(n:number){
+    const next=toggle(selection,n,busy)
+    fail(next===selection ? 'Не больше четырёх мест. Для дивана нужны два места.' : '')
+    setStudents(students.filter(seat=>next.includes(seat)))
+    set(next)
+  }
   return <>
     <a href="/"><ArrowLeft size={18}/> Сеансы</a>
     <h1>{s.film}</h1><p>{date(s.start)} · {s.time}</p>
     <div className="layout"><section>
       <div className="screen">Экран</div>
       <div className="grid">{seats.map(n=>
-        <button key={n} aria-label={place(n)+(busy.has(n)?', занято':'')} aria-pressed={selection.includes(n)}
+        <button key={n} aria-label={place(n)+(row(n)===8?', диван':'')+(busy.has(n)?', занято':'')} aria-pressed={selection.includes(n)}
           className={busy.has(n)?'taken':''} disabled={!available||busy.has(n)}
-          onClick={()=>set(toggle(selection,n,busy))}>{number(n)===1&&<small>{row(n)}</small>}{number(n)}</button>)}</div>
+          onClick={()=>select(n)}>{number(n)===1&&<small>{row(n)}</small>}{number(n)}</button>)}</div>
       <div className="legend"><span>Свободно</span><span>Выбрано</span><span>Занято</span></div>
-      <p>Ряды 1–3 · 1 500 ₸　 4–7 · 2 500 ₸　 8 · 3 000 ₸</p>
+      <p>Ряды 1–3 · 1 500 ₸　 4–7 · 2 500 ₸<br/>Ряд 8 · диваны по два места за 6 000 ₸</p>
     </section>
     <form onSubmit={e=>{
       e.preventDefault()
       const data=new FormData(e.currentTarget)
-      const result=reserve(s,selection,String(data.get('name')),String(data.get('phone')),read(),Date.now())
+      const result=reserve(s,selection,String(data.get('name')),String(data.get('phone')),read(),Date.now(),students)
       if(typeof result==='string') fail(result)
       else save(result)
     }}>
-      <h2>Ваши места</h2>
-      <p>{selection.map(place).join(' · ')||'Выберите от 1 до 6 мест'}</p>
-      <h2>Итого　{money(total(selection))}</h2>
+      <h2>Ваши места · {selection.length} из {limit}</h2>
+      {studentAllowed(s) && available && <p className="discount">Студентам −30% на сеансы до 17:00</p>}
+      {!selection.length && available && <p>Выберите от 1 до 4 мест</p>}
+      {selection.map(n=><div className="ticket" key={n}>
+        <div>{place(n)} <strong>{money(total([n],students))}</strong></div>
+        {studentAllowed(s) && available && <label>
+          <input type="checkbox" aria-label={'Студенческий, '+place(n)} checked={students.includes(n)}
+            onChange={e=>setStudents(e.target.checked?[...students,n]:students.filter(id=>id!==n))}/>
+          Студенческий
+        </label>}
+      </div>)}
+      <h2>Итого　{money(total(selection,students))}</h2>
       {available?<><label>Имя<input name="name" autoComplete="name" required/></label>
         <label>Телефон<input type="tel" name="phone" autoComplete="tel" required/></label>
         {error&&<p role="alert">{error}</p>}
@@ -76,8 +92,8 @@ function TicketCard({b,now,detail,act}:{b:Booking,now:number,detail:boolean,act:
   return <article>
     <h2>{b.session.film}</h2>
     <p>{date(b.session.start)} · {b.session.time}</p>
-    <p>{b.selection.map(place).join(' · ')}</p>
-    <strong>{money(total(b.selection))} · {b.status}</strong>
+    <p>{b.selection.map(n=>place(n)+(b.students?.includes(n)?' (студенческий)':'')).join(' · ')}</p>
+    <strong>{money(total(b.selection,b.students))} · {b.status}</strong>
     {detail ? b.status==='Ожидает оплаты' && <>
       <p>До снятия брони {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</p>
       <button className="primary" onClick={()=>act('pay')}>Оплатить</button>
