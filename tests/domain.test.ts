@@ -14,7 +14,7 @@ test('Расписание и зал',()=>{
   }
 })
 test('Тарифы на границах рядов',()=>{
-  expect(total([1,21,31,61,71])).toBe(11000)
+  expect(total([1,21,31,61])).toBe(8000)
 })
 
 import {reserve,change,occupied,toggle,type Booking} from '../src/domain'
@@ -24,11 +24,11 @@ const busy=(b:Booking,at=now)=>occupied(session,[b],at).has(1)
 test('Размер группы',()=>{
   expect(typeof book([])).toBe('string')
   expect(typeof first).toBe('object')
-  const six=[1,2,4,5,6,7]
-  expect(typeof book(six)).toBe('object')
-  expect(toggle(six,8,new Set())).toEqual(six)
-  expect(total(toggle(six,8,new Set()))).toBe(total(six))
-  expect(typeof book([...six,8])).toBe('string')
+  const four=[1,2,4,5]
+  expect(typeof book(four)).toBe('object')
+  expect(toggle(four,8,new Set())).toEqual(four)
+  expect(total(toggle(four,8,new Set()))).toBe(total(four))
+  expect(typeof book([...four,8])).toBe('string')
   expect(typeof book([1,1])).toBe('string')
 })
 test('Конечные статусы не меняются',()=>{
@@ -75,4 +75,61 @@ test('Отмена перед показом',()=>{
 test('Проверка контактов',()=>{
   for(const [name,phone] of [[' ','1234567'],['Ира','123456'],['Ира','1234567890123456']])
     expect(typeof reserve(session,[1],name,phone,[],now)).toBe('string')
+})
+
+test('Граница студенческого тарифа',()=>{
+  for(const time of ['16:59','17:00','18:00']){
+    const [h,m]=time.split(':').map(Number)
+    const show={...session,time,start:new Date(now).setHours(h,m)}
+    const result=reserve(show,[1],'Ира','1234567',[],now,[1])
+    if(time==='16:59'){
+      expect(typeof result).toBe('object')
+      expect(total([1],(result as Booking).students)).toBe(1050)
+    }else{
+      expect(typeof result).toBe('string')
+      expect(typeof reserve(show,[1],'Ира','1234567',[],now)).toBe('object')
+      expect(total([1])).toBe(1500)
+    }
+  }
+  expect(total([31],[31])).toBe(1750)
+})
+test('Разные билеты на диване',()=>{
+  const result=reserve(session,[71,72],'Ира','1234567',[],now,[71])
+  const saved:Booking=JSON.parse(JSON.stringify(result))
+  expect(saved.students).toEqual([71])
+  expect(total(saved.selection,saved.students)).toBe(5100)
+  expect(total(saved.selection)).toBe(6000)
+  expect(total(saved.selection,[71,72])).toBe(4200)
+})
+test('Продажа целого дивана',()=>{
+  for(let left=71;left<80;left+=2){
+    const pair=[left,left+1]
+    for(const n of pair){
+      expect(toggle([],n,new Set())).toEqual(pair)
+      expect(toggle(pair,n,new Set())).toEqual([])
+      expect(typeof book([n])).toBe('string')
+    }
+  }
+  expect(typeof book([71,72,73,74])).toBe('object')
+  expect(typeof book([72,73])).toBe('string')
+})
+test('Диван не помещается или занят',()=>{
+  const three=[1,2,4]
+  expect(toggle(three,72,new Set())).toEqual(three)
+  expect(typeof book([...three,71,72])).toBe('string')
+  const taken=occupied(session,[],now)
+  expect([taken.has(77),taken.has(78)]).toEqual([true,true])
+  expect(toggle([],77,taken)).toEqual([])
+  expect(typeof book([77,78])).toBe('string')
+  const legacy={...first,selection:[71]}
+  expect(occupied(session,[legacy],now).has(72)).toBe(true)
+})
+test('Освобождение дивана',()=>{
+  const sofa=book([71,72]) as Booking
+  expect(typeof book([71,72],now,[sofa])).toBe('string')
+  for(const action of ['cancel','tick'] as const){
+    const at=action==='cancel'?now:sofa.deadline
+    const after=change(sofa,action,at)
+    expect(typeof book([71,72],at,[after])).toBe('object')
+  }
 })
