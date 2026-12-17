@@ -27,8 +27,17 @@ test('Размер группы',()=>{
   const six=[1,2,4,5,6,7]
   expect(typeof book(six)).toBe('object')
   expect(toggle(six,8,new Set())).toEqual(six)
+  expect(total(toggle(six,8,new Set()))).toBe(total(six))
   expect(typeof book([...six,8])).toBe('string')
   expect(typeof book([1,1])).toBe('string')
+})
+test('Конечные статусы не меняются',()=>{
+  for(const b of [change(first,'cancel',now),change(first,'tick',first.deadline)]){
+    for(const action of ['pay','cancel','tick'] as const){
+      expect(change(b,action,first.deadline)).toBe(b)
+      expect(busy(b,first.deadline)).toBe(false)
+    }
+  }
 })
 test('Последняя четверть часа',()=>{
   expect(typeof book([1],session.start-900000)).toBe('object')
