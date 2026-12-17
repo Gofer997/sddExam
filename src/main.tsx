@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Aperture, ArrowUpRight, ArrowLeft, Ticket, Clock3} from 'lucide-react'
-import {schedule,occupied,open,seats,row,number,total,toggle,reserve,type Session,type Booking} from './domain'
+import {schedule,occupied,open,seats,row,number,total,toggle,reserve,change,type Session,type Booking} from './domain'
 import {Poster} from './Poster'
 import './style.css'
 
@@ -51,7 +51,7 @@ function Hall({session:s,list,now,save}:{session:Session,list:Booking[],now:numb
     <form onSubmit={e=>{
       e.preventDefault()
       const data=new FormData(e.currentTarget)
-      const result=reserve(s,selection,String(data.get('name')),String(data.get('phone')),list,Date.now())
+      const result=reserve(s,selection,String(data.get('name')),String(data.get('phone')),read(),Date.now())
       if(typeof result==='string') fail(result)
       else save(result)
     }}>
@@ -66,7 +66,39 @@ function Hall({session:s,list,now,save}:{session:Session,list:Booking[],now:numb
     </form></div>
   </>
 }
+const key='luch.bookings.v1'
+function read():Booking[]{
+  return JSON.parse(localStorage.getItem(key)??'[]')
+}
+function TicketCard({b,now,detail,act}:{b:Booking,now:number,detail:boolean,act:(action:'pay'|'cancel')=>void}){
+  const remaining=Math.ceil((b.deadline-now)/1000)
+  const canCancel=change(b,'cancel',now)!==b
+  return <article>
+    <h2>{b.session.film}</h2>
+    <p>{date(b.session.start)} · {b.session.time}</p>
+    <p>{b.selection.map(place).join(' · ')}</p>
+    <strong>{money(total(b.selection))} · {b.status}</strong>
+    {detail ? b.status==='Ожидает оплаты' && <>
+      <p>До снятия брони {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</p>
+      <button className="primary" onClick={()=>act('pay')}>Оплатить</button>
+    </> : <div style={{marginTop:20}}>
+      <a href={'/booking/'+b.id}>Открыть бронь</a>
+      {canCancel&&<button onClick={()=>act('cancel')}>Отменить</button>}
+    </div>}
+  </article>
+}
 function App(){
+  const [stored,update]=useState(read)
+  function save(next:Booking[]){
+    localStorage.setItem(key,JSON.stringify(next))
+    update(next)
+    time(Date.now())
+  }
+  useEffect(()=>{
+    const refresh=()=>update(read())
+    window.addEventListener('storage',refresh)
+    return ()=>window.removeEventListener('storage',refresh)
+  },[])
   const [path,route]=useState(location.pathname)
   const [now,time]=useState(Date.now)
   useEffect(()=>{
@@ -77,6 +109,10 @@ function App(){
   },[])
   const shows=schedule(now)
   const session=shows.find(s=>path==='/session/'+s.id)
+  const list=stored.map(b=>change(b,'tick',now))
+  const current=list.find(b=>path==='/booking/'+b.id)
+  const card=(b:Booking)=><TicketCard key={b.id} b={b} now={now} detail={!!current}
+    act={action=>save(read().map(item=>item.id===b.id?change(item,action,Date.now()):item))}/>
   return <div onClick={e=>{
     const a=(e.target as HTMLElement).closest('a')
     if(a && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey){e.preventDefault();go(a.pathname)}
@@ -86,7 +122,12 @@ function App(){
       <a className={path.startsWith('/booking')?'active':''} href="/bookings"><Ticket size={20}/>Мои брони</a>
     </nav></header>
     <main>{path==='/'?<Program shows={shows} now={now}/>:session?
-      <Hall key={session.id} session={session} list={[]} now={now} save={()=>{}}/>:
+      <Hall key={session.id} session={session} list={list} now={now} save={b=>{
+        save([b,...read()])
+        go('/booking/'+b.id)
+      }}/>:
+      current?<><h1>Бронь</h1>{card(current)}<a href="/bookings">Мои брони</a></>:
+      path==='/bookings'?<><h1>Мои брони</h1>{list.length?list.map(card):<p>У вас пока нет броней.</p>}</>:
       <><h2>Страница не найдена</h2><a href="/">К сеансам</a></>}</main>
   </div>
 }
